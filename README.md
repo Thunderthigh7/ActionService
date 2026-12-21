@@ -1,12 +1,16 @@
 # ActionService
 
-**When I build a shop, I want to spend my time on what players can buy and what it costs.**
+**I register a gameplay action once on the server. Any button that buys an item can call it by name.**
 
-Without ActionService, I'd wire up the request and response, validate the arguments, check that player data is loaded, and track cooldowns. I'd need most of that again for crafting or claiming a quest reward.
+### Why I built this on top of RemoteEvents
 
-I built ActionService so I can pick the checks each action needs in one place and get straight to the gameplay code.
+A RemoteEvent delivers a message. It doesn't check whether the request makes sense or send a result back automatically. If I handle every event separately, it's easy to check for loaded data in the shop and forget that same check when I add crafting.
 
-**The player clicks Buy. What does the client send?** Just `"IronSword"`. The server already knows who's asking and what the sword costs.
+ActionService runs the checks I choose for each feature and returns the result to the caller.
+
+### How I register a purchase
+
+During server initialization, I link a [shared action name](Shared/GameActions.lua) to its rules and the function to run.
 
 ```lua
 ActionService.Register(GameActions.Shop.BuyItem, {
@@ -18,26 +22,19 @@ ActionService.Register(GameActions.Shop.BuyItem, {
 })
 ```
 
-The framework checks the item ID is a short string, requires loaded data, and applies a half-second cooldown. I skip the extra profile copy because the shop reads the balance inside the transaction.
+1. **The [button](Client/ShopController/Core/Methods.lua)** calls `RunAsync` with that name and `"IronSword"`. The player never supplies the price.
+2. **ActionService** requires a string up to 32 characters, loaded player data, and a half-second cooldown between requests. A failed check stops the request before `buyItem` runs.
+3. **The [shop](Server/ShopService/Core/Methods.lua)** looks up the [price](Server/ShopService/Config/Settings.lua) and checks ownership and funds inside the same transaction that charges the player and grants the sword. That's why I skip the extra data snapshot.
+4. **The button** gets a result to display. [ReplicationService updates the HUD](https://github.com/Thunderthigh7/ReplicationService) from the server's balance.
 
-The [shop handler](Server/ShopService/Core/Methods.lua) checks the [server price](Server/ShopService/Config/Settings.lua), ownership, and funds. It charges the player and grants the sword in the same profile update. **The cooldown slows down clicks. The ownership check prevents a second charge even after the cooldown ends.**
-
-| Try it | Result |
-| --- | --- |
-| Buy with 150 coins | 50 coins left and one Iron Sword |
-| Click again immediately | The cooldown blocks the request |
-| Buy again after the cooldown | Already owned. No second charge. |
-| Try with 80 coins and no sword | The balance stays at 80 |
-| Send an unknown item ID | The shop rejects it |
-
-The [buy button](Client/ShopController/Core/Methods.lua) uses the result to show a message. It never subtracts coins locally. [See how the HUD gets the updated balance](https://github.com/Thunderthigh7/ReplicationService).
+**Why both checks matter** — Buy with 150 coins and you have 50 left. Click again immediately and the cooldown blocks it. Try again later and the shop sees you already own the sword. Either way, you only pay once.
 
 ### What changes when the game grows?
 
-For another permanent item, I add its price and point its button at the same action with a different ID. For crafting, I register a new action and write the ingredient checks. Both use the same request handling, so a fix to how I validate arguments applies across the game.
+Another sword uses the same action with a different item ID and server price. Crafting gets its own action and ingredient checks. I reuse the validation, cooldown handling, and response code in both.
 
 ### About this sample
 
-This [shop action](Shared/GameActions.lua) requires my private Roblox framework, a profile with `Coins` and `OwnedItems`, and a persistent shop screen. The transaction updates the active profile. Saving it to storage is a separate step.
+This example requires my private Roblox framework, a profile with `Coins` and `OwnedItems`, and a persistent shop screen. Saving the updated profile to storage is a separate step.
 
 [My portfolio](https://thunderblox.dev/)
