@@ -1,40 +1,34 @@
 # ActionService
 
-**I register a gameplay action once on the server. Any button that buys an item can call it by name.**
+ActionService is a server-side library I made for my Roblox framework. I use it for things like buying items, crafting, and claiming rewards so I don’t have to set up a RemoteEvent and write the same checks for every feature.
 
-### Why I built this on top of RemoteEvents
-
-A RemoteEvent delivers a message. It doesn't check whether the request makes sense or send a result back automatically. If I handle every event separately, it's easy to check for loaded data in the shop and forget that same check when I add crafting.
-
-ActionService runs the checks I choose for each feature and returns the result to the caller.
-
-### How I register a purchase
-
-During server initialization, I link a [shared action name](Shared/GameActions.lua) to its rules and the function to run.
+**I register an action once, tell it what to check, and give it a function to run.**
 
 ```lua
+-- Register this once when the shop initializes.
 ActionService.Register(GameActions.Shop.BuyItem, {
-	args = {{type = "string", maxLength = 32}},
-	requireData = true,
-	includeDataSnapshot = false,
-	cooldown = Settings.cooldown,
-	run = buyItem,
+    args = {{type = "string", maxLength = 32}},
+    requireData = true,
+    includeDataSnapshot = false,
+    cooldown = Settings.cooldown,
+    run = buyItem,
 })
 ```
 
-1. **The [button](Client/ShopController/Core/Methods.lua)** calls `RunAsync` with that name and `"IronSword"`. The player never supplies the price.
-2. **ActionService** requires a string up to 32 characters, loaded player data, and a half-second cooldown between requests. A failed check stops the request before `buyItem` runs.
-3. **The [shop](Server/ShopService/Core/Methods.lua)** looks up the [price](Server/ShopService/Config/Settings.lua) and checks ownership and funds inside the same transaction that charges the player and grants the sword. That's why I skip the extra data snapshot.
-4. **The button** gets a result to display. [ReplicationService updates the HUD](https://github.com/Thunderthigh7/ReplicationService) from the server's balance.
+When a player clicks Buy, the [button](Client/ShopController/Core/Methods.lua) sends the item ID, `"IronSword"`. A RemoteEvent on its own would just deliver the request. Here’s what ActionService does before my shop code runs.
 
-**Why both checks matter** — Buy with 150 coins and you have 50 left. Click again immediately and the cooldown blocks it. Try again later and the shop sees you already own the sword. Either way, you only pay once.
+| Setting | What it does here |
+| --- | --- |
+| `args` | Checks that the item ID is a string up to 32 characters long. |
+| `requireData` | Rejects the request if the player’s data hasn’t loaded. |
+| `includeDataSnapshot` | Skips an extra copy of the profile because the shop reads it inside a transaction. |
+| `cooldown` | Makes each player wait half a second between purchase attempts. |
+| `run` | Calls `buyItem` with the player’s context and item ID once the checks pass. |
 
-### What changes when the game grows?
+My [shop function](Server/ShopService/Core/Methods.lua) decides what’s for sale, what it costs, and whether the player can buy it. ActionService sends the result back to the button.
 
-Another sword uses the same action with a different item ID and server price. Crafting gets its own action and ingredient checks. I reuse the validation, cooldown handling, and response code in both.
+If I add crafting tomorrow, I can reuse those checks, change the cooldown, and set `run` to `craftItem`. All I have to write on the server is the recipe logic and the registration.
 
-### About this sample
+[Shop settings](Server/ShopService/Config/Settings.lua) · [Shared action name](Shared/GameActions.lua) · [How the HUD updates](https://github.com/Thunderthigh7/ReplicationService) · [My portfolio](https://thunderblox.dev/)
 
-This example requires my private Roblox framework, a profile with `Coins` and `OwnedItems`, and a persistent shop screen. Saving the updated profile to storage is a separate step.
-
-[My portfolio](https://thunderblox.dev/)
+*This example uses my private framework. The shop code is included here.*
