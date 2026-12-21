@@ -1,6 +1,10 @@
 # ActionService
 
-I built ActionService so I can register a gameplay action once and reuse the same request checks across my Roblox games. Here's how I use it for a shop.
+**When I build a shop, I want to spend my time on what players can buy and what it costs.**
+
+Without ActionService, I'd wire up the request and response, validate the arguments, check that player data is loaded, and track cooldowns. I'd need most of that again for crafting or claiming a quest reward.
+
+I built ActionService so I can pick the checks each action needs in one place and get straight to the gameplay code.
 
 **The player clicks Buy. What does the client send?** Just `"IronSword"`. The server already knows who's asking and what the sword costs.
 
@@ -14,9 +18,9 @@ ActionService.Register(GameActions.Shop.BuyItem, {
 })
 ```
 
-The framework checks the argument, makes sure the player's data is loaded, and applies a half-second cooldown. I skip the extra snapshot because the shop checks the balance inside the transaction.
+The framework checks the item ID is a short string, requires loaded data, and applies a half-second cooldown. I skip the extra profile copy because the shop reads the balance inside the transaction.
 
-The [shop handler](Server/ShopService/Core/Methods.lua) looks up the [server price](Server/ShopService/Config/Settings.lua), checks ownership and funds, then deducts the coins and grants the sword in the same profile update.
+The [shop handler](Server/ShopService/Core/Methods.lua) checks the [server price](Server/ShopService/Config/Settings.lua), ownership, and funds. It charges the player and grants the sword in the same profile update. **The cooldown slows down clicks. The ownership check prevents a second charge even after the cooldown ends.**
 
 | Try it | Result |
 | --- | --- |
@@ -28,8 +32,12 @@ The [shop handler](Server/ShopService/Core/Methods.lua) looks up the [server pri
 
 The [buy button](Client/ShopController/Core/Methods.lua) uses the result to show a message. It never subtracts coins locally. [See how the HUD gets the updated balance](https://github.com/Thunderthigh7/ReplicationService).
 
+### What changes when the game grows?
+
+For another permanent item, I add its price and point its button at the same action with a different ID. For crafting, I register a new action and write the ingredient checks. Both use the same request handling, so a fix to how I validate arguments applies across the game.
+
 ### About this sample
 
-This is one example of how I use my private framework. It includes the [shared action name](Shared/GameActions.lua), shop settings, registration, and client call. The framework supplies the action and data services, lifecycle, and networking. This example assumes a profile with `Coins` and an `OwnedItems` map, plus a persistent shop screen with a buy button and status label. A successful transaction updates the active profile. Saving it to storage is a separate step.
+This [shop action](Shared/GameActions.lua) requires my private Roblox framework, a profile with `Coins` and `OwnedItems`, and a persistent shop screen. The transaction updates the active profile. Saving it to storage is a separate step.
 
 [My portfolio](https://thunderblox.dev/)
