@@ -1,33 +1,40 @@
 # ActionService
 
-ActionService is a server-side library I made for my Roblox framework. I use it for things like buying items, crafting, and claiming rewards so I don’t have to set up a RemoteEvent and write the same checks for every feature.
+I made ActionService for my Roblox framework so I can add shop purchases, crafting, and quest rewards without writing the same server checks for every button.
 
-**I register an action once, tell it what to check, and give it a function to run.**
+A RemoteEvent delivers the player’s request. I’d still have to check what they sent, whether their data is ready, and how often they can try again. **With ActionService, I register the action once, choose the checks, and give it a function to run.**
+
+## Buying a sword
 
 ```lua
--- Register this once when the shop initializes.
 ActionService.Register(GameActions.Shop.BuyItem, {
-    args = {{type = "string", maxLength = 32}},
-    requireData = true,
-    cooldown = Settings.cooldown,
-    run = buyItem,
+	args = {{type = "string", maxLength = 32}},
+	requireData = true,
+	cooldown = Settings.cooldown,
+	run = buyItem,
 })
 ```
 
-When a player clicks Buy, the [button](Client/ShopController/Core/Methods.lua) sends the item ID, `"IronSword"`. A RemoteEvent on its own would just deliver the request. Here’s what ActionService does before my shop code runs.
+The [Buy button](Client/ShopController/Core/Methods.lua) sends `"IronSword"`. The server decides the price.
 
-| Setting | What it does here |
+| Setting | What it does |
 | --- | --- |
-| `args` | Checks that the item ID is a string up to 32 characters long. |
-| `requireData` | Rejects the request if the player’s data hasn’t loaded. |
-| `cooldown` | Makes each player wait half a second between purchase attempts. |
-| `run` | Calls `buyItem` with the player’s context and item ID once the checks pass. |
+| `args` | Rejects anything other than an item ID string up to 32 characters long. |
+| `requireData` | Stops the purchase if the player’s data hasn’t loaded. |
+| `cooldown` | Limits each player to one purchase attempt every half second. |
+| `run` | Calls my [buyItem function](Server/ShopService/Core/Methods.lua) once the checks pass. |
 
-My [shop function](Server/ShopService/Core/Methods.lua) decides what’s for sale, what it costs, and whether the player can buy it. ActionService sends the result back to the button.
+My shop checks ownership and funds, then charges the player and grants the sword together. ActionService sends the result back to the button. If I add crafting, I can reuse the checks and plug in my crafting function.
 
-If I add crafting, I can reuse those checks, change the cooldown, and set `run` to `craftItem`.
+## A few more ways I use it
 
-**I also get a history of each attempt in my Studio dashboard.** I can see who clicked Buy, how long it took, and why a request was rejected without adding logging to the shop.
+| I want to… | How I do it |
+| --- | --- |
+| Run a purchase from another server script with the same checks | `ActionService.Run(player, GameActions.Shop.BuyItem, nil, {"IronSword"})` |
+| Check whether a temporary action is available | `ActionService.IsRegistered(actionName)` |
+| Stop accepting new requests when an event ends | `ActionService.Unregister(actionName)` |
+
+**I can also see why a purchase failed.** My Studio dashboard listens to `ActionService.OnCompleted` and shows who tried the action, how long it took, and why it was rejected. I don’t have to add logging to every shop.
 
 [Shop settings](Server/ShopService/Config/Settings.lua) · [Shared action name](Shared/GameActions.lua) · [How the HUD updates](https://github.com/Thunderthigh7/ReplicationService) · [My portfolio](https://thunderblox.dev/)
 
